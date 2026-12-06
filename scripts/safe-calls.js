@@ -58,6 +58,25 @@ async function main() {
   console.log("\n--- 3. grantRole MINTER_ROLE новому ключу: адрес нового ключа создаётся на сервере (часть А файла команд)");
   console.log(`  To (контракт):   ${address}\n  Function:        grantRole\n  role (bytes32):  ${roles.MINTER_ROLE}\n  account:         <НОВЫЙ_АДРЕС>`);
   print("4. unpause() - после того как .env сервера переведён на новый ключ", "unpause", []);
+
+  // Решения команды 2026-12-06 (PoC учредительного цикла, находки 5 и 7). Подписывают двое
+  // владельцев Safe; скрипт только печатает данные вызовов и текущее состояние контракта.
+  console.log("\n" + "=".repeat(78) + "\nРЕШЕНИЯ 2026-12-06: предел 300 в сутки; ANNULMENT_ROLE - кошельку автора Декларации\n" + "=".repeat(78));
+  const NEW_LIMIT = 300n;
+  print(`setDailyMintLimit(${NEW_LIMIT}) (сейчас в контракте ${limit})`, "setDailyMintLimit", [["newLimit (uint256)", NEW_LIMIT.toString()]]);
+  console.log(`  ожидаемое событие: DailyMintLimitChanged(${limit}, ${NEW_LIMIT})`);
+  const holdsNow = await c.hasRole(roles.ANNULMENT_ROLE, safe);
+  console.log(`\n  ANNULMENT_ROLE сейчас у Safe: ${holdsNow ? "да" : "нет"}`);
+  if (!process.env.V3_ANNULMENT_ADDRESS) {
+    console.log("--- grantRole ANNULMENT_ROLE -> кошелёк автора: НЕ ПЕЧАТАЕТСЯ - задайте V3_ANNULMENT_ADDRESS (адрес кошелька автора Декларации)");
+  } else {
+    const author = ethers.getAddress(process.env.V3_ANNULMENT_ADDRESS);
+    if ([safe, minter].includes(author)) throw new Error("V3_ANNULMENT_ADDRESS совпадает с Safe или ключом выпуска - роль должна быть у отдельного кошелька");
+    console.log(`  у кошелька автора ${author}: ${(await c.hasRole(roles.ANNULMENT_ROLE, author)) ? "уже есть" : "нет"}`);
+    print(`grantRole ANNULMENT_ROLE -> кошелёк автора ${author}`, "grantRole", [["role (bytes32)", roles.ANNULMENT_ROLE], ["account (address)", author]]);
+    console.log(`  ожидаемое событие: RoleGranted(${roles.ANNULMENT_ROLE}, ${author}, ${safe})`);
+  }
+  console.log("\n  Задержка аннулирования в контракте: " + (await c.annulmentDelay()).toString() + " с (" + Number(await c.annulmentDelay()) / 86400 + " суток)");
 }
 
 main().then(() => process.exit(0)).catch((e) => { console.error("\n" + (e.message || e)); process.exit(1); });
